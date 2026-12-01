@@ -1,8 +1,8 @@
 # Reproducing the IS755 Roslyn ablation
 
 This guide shows how to rerun the experiment: OpenHands with gpt-oss:20b on 36 SWE-Sharp-Bench tasks, under three
-conditions (text, roslyn, roslyn-enforced), three repeats each. It also covers grading the runs and rebuilding the
-tables in `results/final/`. [SETUP_NOTES.md](SETUP_NOTES.md) is the full lab notebook: why each choice was made,
+conditions (text, roslyn, roslyn-enforced), three repeats each. It also covers testing the agents' patches and
+rebuilding the tables in `results/final/`. [SETUP_NOTES.md](SETUP_NOTES.md) is the full lab notebook: why each choice was made,
 bugs found along the way, and caveats. This file is just the steps.
 
 ## Overview
@@ -12,8 +12,8 @@ Steps 1 to 6 are one-time setup. A run then has three stages:
 | Stage | Step | Where | What happens | Output |
 |---|---|---|---|---|
 | Agent runs | 7 | `ablation-sandbox` | The agent works on each task and its changes are saved as a patch. No tests run here. | `predictions.json` per pass |
-| Tests (grading) | 8 | `Ubuntu` + Docker | The harness applies each patch in the task's Docker image and runs the task's tests. | Grade report: which tasks are resolved |
-| Analysis | 9 | sandbox, then `Ubuntu` | Run records and grade reports are combined into the tables. | `results/final/` |
+| Testing | 8 | `Ubuntu` + Docker | The harness applies each patch in the task's Docker image and runs the task's tests. | Test report: which tasks are resolved |
+| Analysis | 9 | sandbox, then `Ubuntu` | Run records and test reports are combined into the tables. | `results/final/` |
 
 ## What you need
 
@@ -23,16 +23,16 @@ Steps 1 to 6 are one-time setup. A run then has three stages:
 | Roslyn API + MCP server + AGENTS.md | `main` @ 4bb048a (API built from 67f289a; 4bb048a only changes AGENTS.md) | github.com/Joe-Tavarez/RoslynAnalyzerApi |
 | OpenHands CLI | 1.16.0 (openhands-sdk/tools 1.21.0, litellm 1.109.1; full pin list in `sandbox/oh-freeze.txt`) | PyPI, via `uv` |
 | Model | `gpt-oss:20b` in Ollama, context 65,536, `OLLAMA_DEBUG=1` | ollama.com |
-| Grading | SWE-Sharp-Bench harness (`harness/`, swebench 3.0.0), Docker images built locally | this repo |
+| Testing | SWE-Sharp-Bench harness (`harness/`, swebench 3.0.0), Docker images built locally | this repo |
 | .NET | SDKs 6.0.428, 7.0.410, 8.0.428, 9.0.321, 10.0.404, plus the exact SDK each task's harness image uses (`harness_sdk.json`) | dot.net |
 
 Hardware and OS used: Windows 11 with WSL2, one 16 GB GPU (gpt-oss:20b fits fully: 12.8 GB), and Docker
 Desktop with WSL integration. Two WSL distros are involved:
-- **`Ubuntu`:** grading (Docker) and the analysis's second step.
+- **`Ubuntu`:** testing the patches (Docker) and the analysis's second step.
 - **`ablation-sandbox`:** all agent runs. The agent has no Windows drive, no Windows interop, and a firewall that
   only allows Ollama and the Roslyn ports.
 
-A full rerun (9 passes x 36 tasks) took about 1.5 days on this machine: 3 to 4.5 hours per pass, plus grading.
+A full rerun (9 passes x 36 tasks) took about 1.5 days on this machine: 3 to 4.5 hours per pass, plus testing.
 
 ## 1. Windows side
 
@@ -45,7 +45,7 @@ A full rerun (9 passes x 36 tasks) took about 1.5 days on this machine: 3 to 4.5
    - `git clone -b harness-fixes https://github.com/Joe-Tavarez/prose C:\Repos\prose`
    - `git clone https://github.com/Joe-Tavarez/RoslynAnalyzerApi C:\Repos\RoslynAnalyzerApi`
 
-## 2. Grading environment (`Ubuntu` distro)
+## 2. Test environment (`Ubuntu` distro)
 
 ```bash
 cd /mnt/c/Repos/prose/misc/SWE-Sharp-Bench/harness
@@ -56,10 +56,10 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e .   #
 
 `harness/data/` is gitignored, because `sample.json` holds the gold patches. The sample is deterministic: 36
 tasks from 17 repos, seed 755. spectre-console-1303 is excluded at analysis time, not here: its harness image
-fails even for the gold patch (.NET 7.0.100 NuGet bug), which leaves 35 graded tasks.
+fails even for the gold patch (.NET 7.0.100 NuGet bug), which leaves 35 tasks in the results.
 
-Optional check that the grading images work: grade the gold patches. 35 of 36 should resolve
-(`harness/gold.gold-all-36.json` is that report).
+Optional check that the test images work: run step 8b with `--predictions_path gold --run_id gold-all-36`, which
+tests the real fixes. 35 of 36 should resolve; spectre-console-1303 is the one that fails.
 
 ## 3. .NET SDKs
 
@@ -171,40 +171,52 @@ Copy it to `~/ablation/` and run it with `bash -l`.
 Outputs per pass: `~/ablation/runs/<run id>/<condition>/<instance>/` holding `run.json`, `events.jsonl`,
 `patch.diff` and the Roslyn call logs, plus `predictions.json` and `summary.md`.
 
-## 8. Run the tests: grading (`Ubuntu`, Docker)
+## 8. Test the patches (`Ubuntu`, Docker)
 
-This is where the tests run. For each task in a pass, the SWE-Sharp-Bench harness:
-1. builds the task's Docker image, with the repo at `base_commit` and the exact .NET SDK;
-2. applies the agent's patch;
-3. runs the task's tests.
+This step runs each task's tests against the agent's patch. (The harness and its reports call this "evaluation"
+or "grading"; in this guide it is "testing".) Do it once per pass, after step 7 has finished that pass.
 
-A task is **resolved** when every FAIL_TO_PASS test (tests the real fix makes pass) now passes, and every
-PASS_TO_PASS test (tests that passed before) still passes. An empty patch, a patch that doesn't apply, or code that
-doesn't compile counts as not resolved. All 36 tasks are graded. spectre-console-1303 is left out in the analysis
-(step 9), because its image fails even for the gold patch.
+**8a. Copy the pass's patches out of the sandbox.** The sandbox has no Docker, so the tests run in `Ubuntu`. Copy
+`\\wsl.localhost\ablation-sandbox\home\runner\ablation\runs\<run id>\<condition>\predictions.json` to somewhere
+`Ubuntu` can read, e.g. `C:\ablation-batch\<run id>.json`.
 
-Copy each pass's `predictions.json` out of the sandbox
-(`\\wsl.localhost\ablation-sandbox\home\runner\ablation\runs\<id>\<condition>\predictions.json`), then:
+**8b. Run the tests:**
 
 ```bash
 cd /mnt/c/Repos/prose/misc/SWE-Sharp-Bench/harness
 .venv/bin/python -m swe_sharp_bench.cli --dataset_name data/tasks/sample.json \
-    --predictions_path <copied predictions.json> --run_id <run id> --namespace '' --max_workers 3
+    --predictions_path /mnt/c/ablation-batch/<run id>.json --run_id <run id> --namespace '' --max_workers 3
 ```
 
-This writes the grade report `harness/openhands-1.16.0__gpt-oss-20b__<condition>.<run id>.json`, which lists the
-resolved tasks. The per-task test logs are under `harness/logs/run_evaluation/<run id>/<model>/<instance>/`
-(`harness/logs/` is gitignored). `sandbox/grade_fix.ps1` does the
-copy and the grading for each pass as soon as its `.done` marker appears. `sandbox/restart-all.ps1` restarts the
-mirror, batch and grader after a Windows reboot; it skips anything already running or finished. Both scripts use
-this machine's paths (`C:\Users\jtava\ablation-batch`), so adjust them before reuse.
+For each of the 36 tasks, this:
+1. builds the task's Docker image, with the repo at `base_commit` and the exact .NET SDK;
+2. applies the agent's patch;
+3. runs the task's tests.
+
+**8c. Read the result.** A task is **resolved** when both of these hold:
+- every FAIL_TO_PASS test (the tests the real fix makes pass) now passes;
+- every PASS_TO_PASS test (the tests that passed before) still passes.
+
+An empty patch, a patch that doesn't apply, or code that doesn't compile counts as not resolved.
+
+The command writes a report, `harness/openhands-1.16.0__gpt-oss-20b__<condition>.<run id>.json`, which lists the
+resolved tasks. Per-task test logs are under `harness/logs/run_evaluation/<run id>/<model>/<instance>/`
+(`harness/logs/` is gitignored). All 36 tasks are tested; spectre-console-1303 is left out in step 9, because its
+image fails even for the gold patch.
+
+**Automating it:**
+- `sandbox/grade_fix.ps1` does 8a and 8b for each pass as soon as step 7 writes that pass's `.done` marker.
+- `sandbox/restart-all.ps1` restarts the log mirror, the agent runs and the testing script after a Windows reboot.
+  It skips anything already running or finished.
+
+Both scripts use this machine's paths (`C:\Users\jtava\ablation-batch`), so adjust them before reuse.
 
 ## 9. Analysis
 
 1. **In the sandbox:** `python3 analysis/final_extract.py > final_runs.jsonl` writes one line per run. It reads
    the nine `fix-r*` passes from `~/ablation/runs`.
 2. **In `Ubuntu`:** `harness/.venv/bin/python analysis/final_combine.py final_runs.jsonl <harness dir> <out dir>`
-   joins those lines with the grading reports and logs.
+   joins those lines with the test reports and logs from step 8.
 
 It writes the per-run CSV, the tables (`final_results.md`) and `final_stats.json`. The committed output is in
 `results/final/`, and its `README.md` defines every column. Results reported (105 runs per condition):
