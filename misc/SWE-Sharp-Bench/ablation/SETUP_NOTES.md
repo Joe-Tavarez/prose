@@ -3,22 +3,82 @@
 ## Repos
 Repos live on the Windows drive at C:\Repos (= /mnt/c/Repos in WSL); moved there from ~/repos on 2026-11-14.
 `git config core.filemode false` is set in prose (NTFS exec bits).
-- /mnt/c/Repos/prose @ harness-fixes (4880d14a)
+- /mnt/c/Repos/prose @ harness-fixes (2d23517b)
 - /mnt/c/Repos/RoslynAnalyzerApi @ main. Cloned by the user with a Windows git (CRLF working tree);
   `git config core.autocrlf true` set so WSL git doesn't report every file modified.
-  - 9a821cd (pushed): loadcheck --bench-csv/--results-dir/--api-dll + results-win/ + results-wsl/
-  - bf8f6de (pushed 2026-11-15): API ignores 0-document projects (see Methods notes)
+  - c0ad4f9 (pushed): loadcheck --bench-csv/--results-dir/--api-dll + results-win/ + results-wsl/
+  - 67f289a (pushed 2026-11-15): API ignores 0-document projects (see Methods notes)
 - /mnt/c/Repos/prose @ harness-fixes also holds this file and the runner: misc/SWE-Sharp-Bench/ablation/.
   ~/ablation/runner, ~/ablation/SETUP_NOTES.md and ~/ablation/gen_settings.py are symlinks into that folder.
   Commit prose with the WSL git (the Windows git's autocrlf=true shows 3 data JSON files as modified; they aren't),
   push with the Windows git (credentials).
   - Commit with the Windows git (C:\Program Files\Git\cmd\git.exe); it holds the GitHub credentials.
 
+## Code versions and git history rewrite (2026-11-30)
+- **Versions to cite:**
+  - prose `harness-fixes` @ b250a854: runner, sandbox, harness fixes, analysis and results/final/. The graded
+    runs (fix-r1 to fix-r3, from 2026-11-17 14:05) started on a23b5595 (context budget fix). 61dda9b4 (pre-run
+    mirror.json retry) was used only by the imagesharp-2298 redo. Everything later is pilot2 scripts, analysis
+    and notes, with no change to how agents ran.
+  - RoslynAnalyzerApi `main` @ 4bb048a. The deployed API and MCP server (/opt/roslyn) were built from 67f289a;
+    4bb048a changes only agent/AGENTS.md. All 223 roslyn and roslyn-enforced run records have
+    agentsMdSha256 ab04dd62..., which is main's AGENTS.md at 4bb048a.
+  - RoslynAnalyzerApi `overview-endpoint` @ 92c71ac = main + the overview endpoint (2026-11-19 21:33, after the
+    last graded run). Used only by the roslyn-context scoping; no agent run used it.
+- **History rewrite:** on 2026-11-30, prose `harness-fixes` and RoslynAnalyzerApi `main` and `overview-endpoint`
+  were rewritten to remove the "Co-Authored-By: Claude" commit-message trailers, then force-pushed. Only the
+  messages changed: trees, authors and dates are identical. Every rewritten commit, and every commit after it,
+  has a new hash. Hashes in this file were updated.
+- **Old hashes in records:** run records still carry pre-rewrite hashes: config.json `roslynApiCommit`
+  5dfa055... (= 4bb048a) and /opt/roslyn/COMMIT bf8f6de... (= 67f289a). The sandbox runner checkout is at the
+  old f22e0dd9 (same tree as b250a854). Old -> new:
+
+  | repo | old | new | subject |
+  |---|---|---|---|
+  | prose | c7030d28 | 3403ac2e | Fix test filter selection for .NET instances |
+  | prose | 8256fa0f | 20b2b8a9 | Keep CRLF line endings when converting the dataset CSV |
+  | prose | a733712a | 82cd1bfb | Fix efcore test command and Avalonia image setup |
+  | prose | 812f17aa | 4eb05b8e | Make TRX test results parse reliably |
+  | prose | 4880d14a | 2d23517b | Add repo-stratified sample selection script |
+  | prose | 6ab2bfad | 8be1118e | Add the Roslyn ablation runner and setup notes |
+  | prose | 08f908b5 | 80586ad8 | ablation: keep harness_sdk.json out of Git LFS |
+  | prose | 1a57617f | 7f03a146 | ablation: sandboxed runs, base-only git history, resume, pilot report |
+  | prose | 38eb1db9 | 0df65c0e | ablation: select the model via settings; record ollama ps per run |
+  | prose | 2b94063c | a0f99f9c | ablation sandbox: don't let the /mnt/wsl cover propagate to other distros |
+  | prose | 26f43901 | 75b6b3cf | ablation: finish gate, malformed-tool-call recovery, gpt-oss pre-run decisions |
+  | prose | 298887c8 | a79ad3b9 | ablation: text condition = plain OpenHands (no finish gate); treatment = Roslyn package |
+  | prose | 45909909 | 56a74b7a | ablation: keep CRLF in captured patches; repair script for runs captured before the fix |
+  | prose | 59e323e4 | d02084a1 | ablation: exploratory roslyn-enforced condition (runner-level Roslyn enforcement) |
+  | prose | 4d6921bf | 7fbc149d | ablation: enforce dry-run self-check picks an analyzable file (paths with spaces, src/ first) |
+  | prose | 8446b4f2 | 311e1bca | ablation: roslyn-enforced gate checks the original solution; "N or more" at the cap |
+  | prose | 222ca9c7 | a23b5595 | Context budget fix: condense before Ollama truncates; check every run in Ollama's log |
+  | prose | e70d2dd2 | f8506bee | SETUP_NOTES: context budget fix, invalid earlier runs, test results, temperature |
+  | prose | e2816072 | 61dda9b4 | Mirror check: retry mirror.json for 10 s before refusing; redo fix-r1-roslyn imagesharp-2298 after round 3 |
+  | prose | a66061ce | c066c8bd | Analysis: count step-limit hits from MaxIterationsReached; round-1 step-limit analysis |
+  | prose | f230ec6b | d3d37752 | SETUP_NOTES: hitStepLimit was False for every limit run so far |
+  | prose | 75b77bbd | c28da9de | Second-model pilot: chain script (waits for the graded re-run) and per-run summary |
+  | prose | 980ca3aa | 3462a0c8 | pilot2.ps1: do not let sandbox stderr abort the script; write STOPPED on any error |
+  | prose | 2bc5d331 | 6dd82520 | Final analysis of the nine gpt-oss passes: per-run CSV, tables, grade reports |
+  | prose | 79689983 | 8d1cbb97 | Results page data: analysis/final_dashboard_data.py and results/final/dashboard/*.json |
+  | prose | f0ff6b46 | 71172198 | Second-model pilot: stopped, abandoned, not analyzed; data moved to results/pilot-second-model/ |
+  | prose | dec5bc43 | 15be73f3 | Final analysis: exact within-task permutation test for resolve and compile-error rates |
+  | prose | f22e0dd9 | b250a854 | Clustered estimates and CIs; roslyn-context scoping (design and token counts, no runs) |
+  | RoslynAnalyzerApi | 7b85f3b | caa21c3 | Load all 17 SWE-Sharp-Bench repos cleanly; add load check |
+  | RoslynAnalyzerApi | 6fdc9e6 | bbe5f07 | Add MCP wrapper exposing the API as tools for OpenHands |
+  | RoslynAnalyzerApi | 1c196ff | 14d34fa | Add the agent file: Roslyn as the source of truth |
+  | RoslynAnalyzerApi | 528ad29 | df71d65 | Add /diagnostics endpoint and roslyn_diagnostics MCP tool |
+  | RoslynAnalyzerApi | 6143df1 | ed61742 | Initial commit |
+  | RoslynAnalyzerApi | 8025265 | 4259c28 | Merge GitHub's initial commit (keep the existing README) |
+  | RoslynAnalyzerApi | 9a821cd | c0ad4f9 | Load check: configurable paths; Windows and WSL results on the new machine |
+  | RoslynAnalyzerApi | bf8f6de | 67f289a | Ignore C# projects that load with 0 documents |
+  | RoslynAnalyzerApi | 5dfa055 | 4bb048a | AGENTS.md: mandatory Roslyn workflow at the top |
+  | RoslynAnalyzerApi | 5439c84 | 92c71ac | POST /api/Analyze/overview: compact project map for an up-front context block |
+
 ## Methods notes
 - **Roslyn servers run in WSL** (decided 2026-11-14), same paths as the agent, no PathMap. Linux also matches the
   harness's grading environment. Consequence: .NET Framework (net4xx) target frameworks don't load (e.g. Polly
   38 vs 44 projects); only modern TFMs are analyzable, which are also the only ones the Linux harness builds.
-- **0-document projects are ignored** (RoslynAnalyzerApi bf8f6de). After loading, every C# project with 0 documents
+- **0-document projects are ignored** (RoslynAnalyzerApi 67f289a). After loading, every C# project with 0 documents
   is removed from the solution snapshot, together with its MSBuild "does not contain 'Compile' target" failures.
   Cause: serilog's `<TargetFrameworks>$(TargetFrameworks);net8.0;...` starts with ';' on Linux (the Windows-only
   prefix is empty), which MSBuildWorkspace loads as an extra TFM-less project with no documents. Without the fix,
@@ -56,13 +116,13 @@ Repos live on the Windows drive at C:\Repos (= /mnt/c/Repos in WSL); moved there
   ("MessagePack(netstandard2.0/2.1)" unrestored). 6 of 36 tasks.
 - API test suite: 42/42 on Windows; 41/42 on Linux. The one Linux failure (LoadTimeoutTests) is the test, not the
   API: it blocks the build with `ping -n 120 ... > nul`, which exits at once on Linux. With `sleep 120` the timeout,
-  build-host kill and recovery all pass on Linux. Fails the same way before bf8f6de.
+  build-host kill and recovery all pass on Linux. Fails the same way before 67f289a.
 
 ## Roslyn condition
 - .NET SDKs 6.0.428, 7.0.410, 8.0.428, 9.0.321, 10.0.404 installed in BOTH:
   WSL ~/.dotnet (exports in ~/.bashrc; needs libicu78), Windows %LOCALAPPDATA%\Microsoft\dotnet (user PATH + DOTNET_ROOT).
 - API builds: Windows in C:\Repos\RoslynAnalyzerApi\bin; WSL from its own clone ~/build/RoslynAnalyzerApi (separate bin/obj).
-- Load check results (committed in 9a821cd): loadcheck/results-win, loadcheck/results-wsl (WSL run predates bf8f6de).
+- Load check results (committed in c0ad4f9): loadcheck/results-win, loadcheck/results-wsl (WSL run predates 67f289a).
   Windows == original results exactly (17/17). WSL: same except .NET Framework TFMs (net4xx) are absent on Linux
   (Polly 38 vs 44 projects, BenchmarkDotNet, MessagePack) and serilog shows PARTIAL only because its csproj
   TargetFrameworks starts with ';' on Linux -> two empty phantom projects 'Serilog'/'Serilog.Tests' (0 docs);
@@ -433,7 +493,7 @@ Repos live on the Windows drive at C:\Repos (= /mnt/c/Repos in WSL); moved there
     change triggers a restore; reported both with and without it.
 
 ## roslyn-context scoping (2026-11-19; design and token counts only, no agent runs, runner unchanged)
-- Overview endpoint on RoslynAnalyzerApi branch overview-endpoint (5439c84); collector, generator and gold check in
+- Overview endpoint on RoslynAnalyzerApi branch overview-endpoint (92c71ac); collector, generator and gold check in
   roslyn_context/; outputs and numbers in results/roslyn-context-scoping/README.md. Raw endpoint responses stay in
   the sandbox at ~/ablation/ctx/out (up to 7.5 MB each).
 - Placement finding: the condenser (keep_first 2) never drops event 0 (system prompt, including AGENTS.md as
@@ -475,7 +535,7 @@ Agents run only in the WSL distro `ablation-sandbox` (Ubuntu 26.04, C:\WSL\ablat
 Before this, the agent ran as the Windows user's WSL account: /mnt/c rw (whole Windows drive), Windows interop
 (could run powershell.exe as the Windows user), C:\Users\jtava\.ssh readable, open internet, Docker reachable.
 - Set up by misc/SWE-Sharp-Bench/ablation/sandbox/: provision_root.sh (packages, users, dirs), setup_runner.sh
-  (Roslyn API build at bf8f6de -> /opt/roslyn, prose clone, OpenHands with the tested env's freeze as constraints
+  (Roslyn API build at 67f289a -> /opt/roslyn, prose clone, OpenHands with the tested env's freeze as constraints
   -> identical 172 packages), provision_root.sh --lock (wsl.conf + ablation-harden.service). The SDK roots,
   ~/.dotnet, NuGet packages and repo cache were copied from `Ubuntu` (tar over a pipe), so the same bits as the
   earlier dry runs.
