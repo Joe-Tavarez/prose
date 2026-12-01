@@ -133,6 +133,21 @@ The defaults are the ones used: 100 steps, 120-minute wall clock (a safety net o
 looking at the gold patch, and the agent run as the `agent` user. Running the same command again resumes: finished
 runs are skipped, and interrupted ones are redone from scratch.
 
+**Roslyn agent file (`AGENTS.md`).** You don't place it by hand: the runner does it.
+- **Source:** `agent/AGENTS.md` in RoslynAnalyzerApi. `setup_runner.sh` (step 4) clones `main` to
+  `~/src/RoslynAnalyzerApi`, and `~/src/RoslynAnalyzerApi/agent/AGENTS.md` is the runner's default `--agents-md`.
+- **Where it goes:** for every roslyn and roslyn-enforced run, `run_tasks.py` copies it to the root of the task's
+  workspace as `AGENTS.md`. It adds it to the workspace's `.git/info/exclude`, so it never appears in the patch.
+  It refuses to run if the repo already has its own `AGENTS.md` at `base_commit`. OpenHands loads a root
+  `AGENTS.md` into the system prompt, and the runner checks after each run that the file appears there word for
+  word. The text condition never gets it.
+- **Checking you have the same file:** each run records `agentsMdSha256` in `config.json` and `run.json`. All 223
+  roslyn and roslyn-enforced runs used
+  `ab04dd623f79877258ba60fa3115b4f5ed02c31a07c6e0a54a03a5cae0a0c106` (RoslynAnalyzerApi `4bb048a`, LF line
+  endings). A checkout made with Windows Git and `core.autocrlf=true` has CRLF line endings, so it hashes
+  differently. Check with `sha256sum ~/src/RoslynAnalyzerApi/agent/AGENTS.md`. A resumed run refuses to continue
+  if the hash changed.
+
 The experiment ran 9 passes in this order: `fix-r{1,2,3}-{text,roslyn,enforced}`, rounds in order, conditions
 text, roslyn, roslyn-enforced within each round. `sandbox/start_fix.sh` runs exactly that. It also pauses when
 more than 3 runs in a pass are invalid or refused, and writes a `fixbatch/<run id>.done` marker after each pass.
