@@ -5,6 +5,16 @@ conditions (text, roslyn, roslyn-enforced), three repeats each. It also covers g
 tables in `results/final/`. [SETUP_NOTES.md](SETUP_NOTES.md) is the full lab notebook: why each choice was made,
 bugs found along the way, and caveats. This file is just the steps.
 
+## Overview
+
+Steps 1 to 6 are one-time setup. A run then has three stages:
+
+| Stage | Step | Where | What happens | Output |
+|---|---|---|---|---|
+| Agent runs | 7 | `ablation-sandbox` | The agent works on each task and its changes are saved as a patch. No tests run here. | `predictions.json` per pass |
+| Tests (grading) | 8 | `Ubuntu` + Docker | The harness applies each patch in the task's Docker image and runs the task's tests. | Grade report: which tasks are resolved |
+| Analysis | 9 | sandbox, then `Ubuntu` | Run records and grade reports are combined into the tables. | `results/final/` |
+
 ## What you need
 
 | Part | Version used | Where |
@@ -111,7 +121,12 @@ The runner can't see Windows files, so this script copies Ollama's `server.log` 
 run, the runner checks that the mirror's heartbeat is fresh and that `OLLAMA_DEBUG` is on. After every run, it
 marks the run invalid if Ollama truncated a prompt or cut a reply.
 
-## 7. Dry run, then the agent runs (sandbox, as runner)
+## 7. Agent runs: produce the patches, no tests yet (sandbox, as runner)
+
+This step runs the agents and saves their patches. It does not run any task's tests: those run in step 8. The
+runner only builds the code, before and after the agent, to count compile errors the agent added.
+
+Start with a dry run:
 
 ```bash
 cd ~/ablation/runner
@@ -156,7 +171,17 @@ Copy it to `~/ablation/` and run it with `bash -l`.
 Outputs per pass: `~/ablation/runs/<run id>/<condition>/<instance>/` holding `run.json`, `events.jsonl`,
 `patch.diff` and the Roslyn call logs, plus `predictions.json` and `summary.md`.
 
-## 8. Grading (`Ubuntu`, Docker)
+## 8. Run the tests: grading (`Ubuntu`, Docker)
+
+This is where the tests run. For each task in a pass, the SWE-Sharp-Bench harness:
+1. builds the task's Docker image, with the repo at `base_commit` and the exact .NET SDK;
+2. applies the agent's patch;
+3. runs the task's tests.
+
+A task is **resolved** when every FAIL_TO_PASS test (tests the real fix makes pass) now passes, and every
+PASS_TO_PASS test (tests that passed before) still passes. An empty patch, a patch that doesn't apply, or code that
+doesn't compile counts as not resolved. All 36 tasks are graded. spectre-console-1303 is left out in the analysis
+(step 9), because its image fails even for the gold patch.
 
 Copy each pass's `predictions.json` out of the sandbox
 (`\\wsl.localhost\ablation-sandbox\home\runner\ablation\runs\<id>\<condition>\predictions.json`), then:
@@ -167,7 +192,9 @@ cd /mnt/c/Repos/prose/misc/SWE-Sharp-Bench/harness
     --predictions_path <copied predictions.json> --run_id <run id> --namespace '' --max_workers 3
 ```
 
-This writes `harness/openhands-1.16.0__gpt-oss-20b__<condition>.<run id>.json`. `sandbox/grade_fix.ps1` does the
+This writes the grade report `harness/openhands-1.16.0__gpt-oss-20b__<condition>.<run id>.json`, which lists the
+resolved tasks. The per-task test logs are under `harness/logs/run_evaluation/<run id>/<model>/<instance>/`
+(`harness/logs/` is gitignored). `sandbox/grade_fix.ps1` does the
 copy and the grading for each pass as soon as its `.done` marker appears. `sandbox/restart-all.ps1` restarts the
 mirror, batch and grader after a Windows reboot; it skips anything already running or finished. Both scripts use
 this machine's paths (`C:\Users\jtava\ablation-batch`), so adjust them before reuse.
