@@ -478,6 +478,9 @@ Thumbs.db
 harness/data/
 harness/logs/
 harness/gold.*.json
+# Grade reports the harness writes per graded run (<model>__<condition>.<run id>.json); the ones
+# the paper uses are kept in ablation/results/final/grades/
+harness/openhands-*.json
 harness/*.egg-info/
 
 # API keys and credentials
